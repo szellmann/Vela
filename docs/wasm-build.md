@@ -7,10 +7,10 @@ browser). Rendering uses wasm SIMD128 with emulated AVX, and pthreads.
 ## Prerequisites
 
 - Emscripten 4.0.x (`emcc`, `emcmake`) and a working `node`
-- `wasm` branches of visionaray and anari-visionaray, which add:
-  - visionaray: treat Emscripten with SSE as x86 for SIMD detection, and a
-    scalar `sign_extend` for the builtin int8/int16 types
-  - anari-visionaray: no `<execinfo.h>` under Emscripten
+- visionaray `master` from e45c3a78 on (szellmann/visionaray#61: Emscripten
+  SIMD detection and builtin `sign_extend`) and anari-visionaray `main` from
+  eb212d1 on (szellmann/anari-visionaray#12: no `<execinfo.h>` under
+  Emscripten)
 
 ## Build
 
