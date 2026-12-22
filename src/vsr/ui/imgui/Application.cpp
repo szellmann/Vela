@@ -10,6 +10,7 @@
 #include "vsr/app/UIStateTree.h"
 // vsr_io
 #include "vsr/io/exporters.hpp"
+#include "vsr/io/importers.hpp"
 // vsr_rendering
 #include "vsr/rendering/view/Manipulator.hpp"
 // vsr_ui_imgui
@@ -22,13 +23,20 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_dialog.h>
 // std
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <optional>
 #include <stdexcept>
 // imgui
 #define IMGUI_DISABLE_INCLUDE_IMCONFIG_H
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
 
 namespace vsr::ui::imgui {
 
@@ -178,6 +186,59 @@ void Application::getFilenamesFromDialog(std::vector<std::string> &filenamesOut)
       0,
       nullptr,
       true);
+}
+
+static std::optional<vsr::io::ImporterType> importerTypeForDroppedFile(
+    const std::string &path)
+{
+  using T = vsr::io::ImporterType;
+  auto ext = std::filesystem::path(path).extension().string();
+  std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+    return char(std::tolower(c));
+  });
+  if (ext == ".gltf" || ext == ".glb")
+    return T::GLTF;
+  if (ext == ".obj")
+    return T::OBJ;
+  if (ext == ".ply")
+    return T::PLY;
+  if (ext == ".pbrt")
+    return T::PBRT;
+  if (ext == ".hdr" || ext == ".exr")
+    return T::HDRI;
+  return std::nullopt;
+}
+
+void Application::importDroppedFiles(const std::vector<std::string> &files)
+{
+  std::vector<vsr::io::ImportFile> imports;
+  for (const auto &f : files) {
+    if (auto type = importerTypeForDroppedFile(f))
+      imports.push_back({*type, f});
+    // Companion files (a .gltf's .bin, textures) are dropped alongside the
+    // file that references them and need no import of their own.
+    else
+      vsr::core::logDebug("dropped file '%s' is not imported", f.c_str());
+  }
+  if (imports.empty()) {
+    vsr::core::logWarning("none of the dropped files has a known importer");
+    return;
+  }
+
+  auto doLoad = [this, imports]() {
+    auto *ctx = appContext();
+    auto &scene = ctx->vsr.scene;
+    auto *layer = scene.defaultLayer();
+    auto importRoot = ctx->getFirstSelected();
+    if (!importRoot.valid())
+      importRoot = layer->root();
+    for (const auto &file : imports) {
+      vsr::core::logStatus("importing dropped file '%s'", file.second.c_str());
+      vsr::io::import_file(scene, ctx->vsr.animationMgr, file, importRoot);
+    }
+    scene.signalLayerStructureChanged(layer);
+  };
+  showTaskModal(doLoad, "Please Wait: Importing Dropped Files...");
 }
 
 void Application::showImportFileDialog()
@@ -1176,23 +1237,29 @@ void Application::setWindowArray(const WindowArray &wa)
     m_windows.push_back((Window *)w.get());
 }
 
-void Application::mainLoop()
+bool Application::mainLoopIteration()
 {
   auto window = sdlWindow();
-
   bool open = true;
-  while (open) {
+  {
     m_impl->frameStartTime = m_impl->frameEndTime;
     m_impl->frameEndTime = std::chrono::steady_clock::now();
     mainLoopStart();
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       ImGui_ImplSDL3_ProcessEvent(&event);
+      if (event.type == SDL_EVENT_DROP_FILE && event.drop.data)
+        m_droppedFiles.emplace_back(event.drop.data);
       if (event.type == SDL_EVENT_QUIT)
         open = false;
       if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED
           && event.window.windowID == SDL_GetWindowID(window))
         open = false;
+    }
+
+    if (!m_droppedFiles.empty()) {
+      importDroppedFiles(m_droppedFiles);
+      m_droppedFiles.clear();
     }
 
     ImGui_ImplSDLRenderer3_NewFrame();
@@ -1247,6 +1314,27 @@ void Application::mainLoop()
     uiFrameEnd();
     mainLoopEnd();
   }
+  return open;
+}
+
+#ifdef __EMSCRIPTEN__
+static void emscriptenMainLoopIteration(void *app)
+{
+  // The browser owns the loop; quitting (Ctrl+Q) has no meaning in a tab.
+  static_cast<Application *>(app)->mainLoopIteration();
+}
+#endif
+
+void Application::mainLoop()
+{
+#ifdef __EMSCRIPTEN__
+  // Hands control to the browser and never returns: run() does not reach
+  // saveUIStateFile() or teardown(), which is fine for a page.
+  emscripten_set_main_loop_arg(emscriptenMainLoopIteration, this, 0, true);
+#else
+  while (mainLoopIteration())
+    ;
+#endif
 }
 
 void Application::updateWindowTitle()

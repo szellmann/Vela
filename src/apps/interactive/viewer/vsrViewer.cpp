@@ -377,7 +377,12 @@ DockSpace         ID=0x80F5B4C5 Window=0x079D3A04 Pos=0,56 Size=3840,2206 Split=
 int main(int argc, const char *argv[])
 {
   {
+#ifdef __EMSCRIPTEN__
+    // The browser main loop outlives main()'s stack: keep the app on the heap.
+    auto &app = *new vsr_viewer::Application(argc, argv);
+#else
     vsr_viewer::Application app(argc, argv);
+#endif
     app.run(1920, 1080, "VSR Viewer");
   }
 

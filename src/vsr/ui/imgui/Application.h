@@ -57,6 +57,10 @@ enum class FileDialogMode
 class Application
 {
  public:
+  // One UI frame; false once the user asked to quit. The browser build
+  // calls it from its own main loop.
+  bool mainLoopIteration();
+
   Application(int argc = 0, const char **argv = nullptr);
   virtual ~Application();
 
@@ -106,6 +110,9 @@ class Application
   // build every frame meanwhile, so one that would mutate the Scene must wait.
   bool blockingTaskRunning() const;
   void showImportFileDialog();
+  // Imports files dropped onto the window, by extension, beneath the
+  // current selection (or the default layer's root).
+  void importDroppedFiles(const std::vector<std::string> &files);
   void showExportNanoVDBFileDialog();
   void showLoadObjectArchiveDialog(vsr::scene::LayerNodeRef destination);
   void showSaveObjectArchiveDialog(VSRObjectFileType fileType,
@@ -235,6 +242,8 @@ class Application
   std::string m_applicationName = "VSR";
 
   std::string m_currentSessionFilename;
+
+  std::vector<std::string> m_droppedFiles;
   std::string m_filenameToSaveNextFrame;
   std::string m_filenameToLoadNextFrame;
   std::string m_filenameToExportMiniSceneNextFrame;

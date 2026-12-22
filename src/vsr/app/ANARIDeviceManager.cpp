@@ -89,6 +89,13 @@ static bool libraryHasDeviceSubtype(
   return false;
 }
 
+#ifdef __EMSCRIPTEN__
+// No dlopen in the browser: the visionaray device is linked in statically and
+// created through its library entry point.
+extern "C" ANARILibrary anari_library_visionaray_new_library(
+    void *lib, ANARIStatusCallback statusCB, const void *statusCBUserPtr);
+#endif
+
 static std::vector<std::string> parseDeviceList()
 {
   const char *libsFromEnv = getenv("VSR_ANARI_LIBRARIES");
@@ -110,11 +117,15 @@ static std::vector<std::string> parseDeviceList()
 
   auto libList = splitString(libsFromEnv ? libsFromEnv : "", ",");
   if (libList.empty()) {
+#ifdef __EMSCRIPTEN__
+    libList.push_back("visionaray");
+#else
     libList.push_back("helide");
     libList.push_back("visrtx");
     libList.push_back("visgl");
     if (getenv("ANARI_LIBRARY"))
       libList.push_back("environment");
+#endif
   }
 
   libList.push_back("{none}");
@@ -193,8 +204,15 @@ anari::Device ANARIDeviceManager::loadDevice(const std::string &deviceId,
 
   anari::Library library = m_loadedLibraries[id->library];
   if (!library) {
+#ifdef __EMSCRIPTEN__
+    if (id->library == "visionaray") {
+      library = anari_library_visionaray_new_library(
+          nullptr, statusCallback(), statusCallbackUserData());
+    }
+#else
     library = anari::loadLibrary(
         id->library.c_str(), statusCallback(), statusCallbackUserData());
+#endif
     // anari::loadLibrary() reports why it failed to the status callback.
     if (!library)
       return nullptr;
