@@ -206,6 +206,11 @@ static std::optional<vsr::io::ImporterType> importerTypeForDroppedFile(
     return T::PBRT;
   if (ext == ".hdr" || ext == ".exr")
     return T::HDRI;
+  // Volumes that import_spatial_field() reads by extension (FLASH needs a
+  // build with VSR_USE_HDF5, its importer says so otherwise)
+  if (ext == ".raw" || ext == ".nvdb" || ext == ".vdb" || ext == ".mhd"
+      || ext == ".flash" || ext == ".hdf5")
+    return T::VOLUME;
   return std::nullopt;
 }
 
