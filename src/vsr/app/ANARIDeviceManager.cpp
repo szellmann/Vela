@@ -90,10 +90,36 @@ static bool libraryHasDeviceSubtype(
 }
 
 #ifdef __EMSCRIPTEN__
-// No dlopen in the browser: the visionaray device is linked in statically and
-// created through its library entry point.
-extern "C" ANARILibrary anari_library_visionaray_new_library(
-    void *lib, ANARIStatusCallback statusCB, const void *statusCBUserPtr);
+// No dlopen in the browser: the devices are linked in (see vsr_app's
+// CMakeLists.txt), and libraries created through their entry points.
+#define VSR_WASM_DECLARE_ANARI_LIBRARY(name)                                    \
+  extern "C" ANARILibrary anari_library_##name##_new_library(                  \
+      void *lib, ANARIStatusCallback statusCB, const void *statusCBUserPtr);
+#if VSR_WASM_ANARI_LIBRARY_visionaray
+VSR_WASM_DECLARE_ANARI_LIBRARY(visionaray)
+#endif
+#if VSR_WASM_ANARI_LIBRARY_visionaray_owl
+VSR_WASM_DECLARE_ANARI_LIBRARY(visionaray_owl)
+#endif
+
+static anari::Library newLinkedLibrary(const std::string &name,
+    ANARIStatusCallback statusCB,
+    const void *statusCBUserPtr)
+{
+#if VSR_WASM_ANARI_LIBRARY_visionaray
+  if (name == "visionaray")
+    return anari_library_visionaray_new_library(
+        nullptr, statusCB, statusCBUserPtr);
+#endif
+#if VSR_WASM_ANARI_LIBRARY_visionaray_owl
+  if (name == "visionaray_owl")
+    return anari_library_visionaray_owl_new_library(
+        nullptr, statusCB, statusCBUserPtr);
+#endif
+  vsr::core::logError(
+      "ANARI library '%s' is not linked into this build", name.c_str());
+  return nullptr;
+}
 #endif
 
 static std::vector<std::string> parseDeviceList()
@@ -118,7 +144,7 @@ static std::vector<std::string> parseDeviceList()
   auto libList = splitString(libsFromEnv ? libsFromEnv : "", ",");
   if (libList.empty()) {
 #ifdef __EMSCRIPTEN__
-    libList.push_back("visionaray");
+    libList = splitString(VSR_WASM_ANARI_LIBRARIES, ",");
 #else
     libList.push_back("helide");
     libList.push_back("visrtx");
@@ -205,10 +231,8 @@ anari::Device ANARIDeviceManager::loadDevice(const std::string &deviceId,
   anari::Library library = m_loadedLibraries[id->library];
   if (!library) {
 #ifdef __EMSCRIPTEN__
-    if (id->library == "visionaray") {
-      library = anari_library_visionaray_new_library(
-          nullptr, statusCallback(), statusCallbackUserData());
-    }
+    library = newLinkedLibrary(
+        id->library, statusCallback(), statusCallbackUserData());
 #else
     library = anari::loadLibrary(
         id->library.c_str(), statusCallback(), statusCallbackUserData());

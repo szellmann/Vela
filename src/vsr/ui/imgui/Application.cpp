@@ -1358,6 +1358,12 @@ void Application::updateWindowTitle()
 
 void Application::AppImpl::init(Uint32 windowFlags)
 {
+#ifdef __EMSCRIPTEN__
+  // SDL yields to the browser in its swaps when the build can suspend (JSPI,
+  // which ANARI devices built with fakeOwl's WebGPU backend need); the frames
+  // run from emscripten_set_main_loop, which cannot suspend and has no need to
+  SDL_SetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0");
+#endif
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
     throw std::runtime_error("failed to initialize SDL");
 
