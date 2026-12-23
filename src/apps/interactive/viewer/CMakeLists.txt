@@ -22,4 +22,11 @@ if(EMSCRIPTEN)
     "SHELL:--shell-file ${CMAKE_CURRENT_LIST_DIR}/web/shell.html")
   set_property(TARGET vsrViewer APPEND PROPERTY LINK_DEPENDS
     ${CMAKE_CURRENT_LIST_DIR}/web/shell.html)
+  # The page loads the side modules (see vsr_app) from beside it
+  if(VSR_WASM_ANARI_SIDE_MODULES)
+    add_custom_command(TARGET vsrViewer POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${VSR_WASM_ANARI_SIDE_MODULES}
+        $<TARGET_FILE_DIR:vsrViewer>
+      COMMAND_EXPAND_LISTS)
+  endif()
 endif()

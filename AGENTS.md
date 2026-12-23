@@ -40,6 +40,13 @@ Requires ANARI-SDK 0.15.0+ (`find_package(anari)` must succeed).
 Key optional CMake flags: `VSR_BUILD_APPS`, `VSR_BUILD_INTERACTIVE_APPS`,
 `VSR_BUILD_UI_LIBRARY`, `VSR_USE_LUA`, `VSR_USE_ASSIMP`, `VSR_USE_HDF5`, `VSR_USE_MPI`, `VSR_USE_NETWORKING`, `VSR_USE_TURBOJPEG` (needs networking; JPEG-compressed SciVis Studio remote frames), `VSR_USE_VTK`, `VSR_USE_SILO`, `VSR_USE_USD`, `VSR_USE_OIIO`, `VSR_USE_MINISCENE` (fetches miniScene; enables `import_MINI` and `export_SceneToMiniScene`).
 
+### Browser build (fork-only)
+
+On this fork's `wasm` branch, vsrViewer also builds for the browser with
+Emscripten, with the visionaray (CPU) and visionaray_owl (WebGPU) devices.
+Use the `wasm-build` skill (`.claude/skills/wasm-build/SKILL.md`); details in
+[docs/wasm-build.md](docs/wasm-build.md).
+
 ## Tests
 
 Test sources: `src/tests/` (one `test_*.cpp` per suite). Run via ctest from the build directory, e.g. `ctest -C Release -R test_Forest`.

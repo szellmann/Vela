@@ -1,76 +1,128 @@
-# Browser build of vsrViewer (Emscripten + visionaray)
+# Browser build of vsrViewer (Emscripten)
 
-Experimental, fork-only. vsrViewer runs in the browser with the visionaray
-ANARI device's CPU path, linked statically (there is no `dlopen` in the
-browser). Rendering uses wasm SIMD128 with emulated AVX, and pthreads.
+Experimental, fork-only (`szellmann/Vela`, branch `wasm`). vsrViewer runs in
+the browser with two ANARI devices, both built from anari-visionaray:
+
+- **visionaray**: the CPU path tracer, in wasm with SIMD128 (emulated AVX)
+  and pthreads.
+- **visionaray_owl**: the OWL device, rendering on the GPU through fakeOwl's
+  WebGPU backend. Its device programs are C++ compiled to wasm32 and
+  translated to WGSL by fakeOwl's `fake_owl_wgsl`.
+
+There is no `dlopen` with pthreads and JSPI, so both devices are Emscripten
+*side modules* (`libanari_library_<name>.so`) that vsrViewer, the
+`MAIN_MODULE`, links and loads at startup. `ANARIDeviceManager` creates them
+through their entry points instead of `anari::loadLibrary()`.
 
 ## Prerequisites
 
-- Emscripten 4.0.x (`emcc`, `emcmake`) and a working `node`
-- visionaray `master` from e45c3a78 on (szellmann/visionaray#61: Emscripten
-  SIMD detection and builtin `sign_extend`) and anari-visionaray `main` from
-  eb212d1 on (szellmann/anari-visionaray#12: no `<execinfo.h>` under
-  Emscripten)
+- Emscripten 4.0.x (`emcc`, `emcmake`; 4.0.22 is known to work), CMake,
+  Ninja, `node`, and a native C++ compiler (for `fake_owl_wgsl`)
+- Sources, checked out anywhere (see the variables below):
+  - ANARI-SDK 0.15 or newer
+  - visionaray `master` (Emscripten SIMD detection, the
+    `VSNRAY_BVH_FULL_STACK_TRAVERSAL` and CWBVH node-load switches)
+  - anari-visionaray `main` (Emscripten build, `__noinline__` outlining on
+    WebGPU)
+  - fakeOwl `main` (the WebGPU backend), with its visionaray submodule
+    (`git submodule update --init`)
+  - optionally HDF5, for FLASH files
+- For visionaray_owl: a browser with WebGPU and JSPI, e.g. a current Chrome
 
 ## Build
 
-All paths below assume `~/vela-wasm` with the sources checked out (or
-worktree'd) under `~/vela-wasm/src`.
+`src/apps/interactive/viewer/web/build.sh` builds everything, in order:
+
+| Step | What | Where |
+|---|---|---|
+| `anari` | ANARI-SDK, static, for vsrViewer | `prefix/` |
+| `hdf5` | HDF5, static (only with `HDF5_SRC`) | `prefix/` |
+| `anari-side` | ANARI-SDK for the devices (`-fPIC`, hidden visibility) | `prefix-side/` |
+| `visionaray` | visionaray for the devices | `prefix-side/` |
+| `wgsl` | `fake_owl_wgsl`, the wasm-to-WGSL translator (native) | `build-wgsl/` |
+| `fakeowl` | fakeOwl with its WebGPU backend | `prefix-side/` |
+| `devices` | anari-visionaray: both side modules | `build-side-anari-visionaray/` |
+| `vela` | vsrViewer, linking both side modules | `build-vela-side/` |
 
 ```bash
-cd ~/vela-wasm
-export WASM_FLAGS="-pthread -msimd128 -mavx"
-export WASM_PREFIX=$HOME/vela-wasm/prefix
-
-# ANARI-SDK, static
-emcmake cmake -S ~/ANARI-SDK -B build-anari -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_INSTALL_PREFIX=$WASM_PREFIX -DBUILD_SHARED_LIBS=OFF \
-  -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DBUILD_VIEWER=OFF \
-  -DBUILD_HELIDE_DEVICE=OFF -DBUILD_HECORE_DEVICE=OFF \
-  -DCMAKE_C_FLAGS="$WASM_FLAGS" -DCMAKE_CXX_FLAGS="$WASM_FLAGS"
-cmake --build build-anari && cmake --install build-anari
-
-# visionaray (header-only core)
-emcmake cmake -S src/visionaray -B build-visionaray -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$WASM_PREFIX \
-  -DBUILD_SHARED_LIBS=OFF -DVSNRAY_ENABLE_CUDA=OFF -DVSNRAY_ENABLE_COMMON=OFF \
-  -DVSNRAY_ENABLE_VIEWER=OFF -DVSNRAY_ENABLE_EXAMPLES=OFF \
-  -DVSNRAY_ENABLE_TBB=OFF -DVSNRAY_MACOSX_BUNDLE=OFF \
-  -DVSNRAY_ENABLE_PEDANTIC=OFF \
-  -DCMAKE_C_FLAGS="$WASM_FLAGS" -DCMAKE_CXX_FLAGS="$WASM_FLAGS"
-cmake --build build-visionaray && cmake --install build-visionaray
-
-# anari-visionaray (its SHARED library becomes a static archive here)
-emcmake cmake -S src/anari-visionaray -B build-anari-visionaray -G Ninja \
-  -Wno-dev -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$WASM_PREFIX \
-  -DCMAKE_FIND_ROOT_PATH=$WASM_PREFIX -DANARI_VISIONARAY_ENABLE_NANOVDB=OFF \
-  -DCMAKE_C_FLAGS="$WASM_FLAGS" -DCMAKE_CXX_FLAGS="$WASM_FLAGS"
-cmake --build build-anari-visionaray
-
-# Vela
-emcmake cmake -S src/Vela -B build-vela -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_PREFIX_PATH=$WASM_PREFIX -DCMAKE_FIND_ROOT_PATH=$WASM_PREFIX \
-  -DVSR_USE_TBB=OFF -DVSR_USE_CUDA=OFF -DVSR_USE_LUA=OFF -DVSR_USE_OIIO=OFF \
-  -DVSR_USE_MINISCENE=OFF -DBUILD_TESTING=OFF \
-  -DVSR_WASM_ANARI_DEVICE_LIBRARY=$HOME/vela-wasm/build-anari-visionaray/libanari_library_visionaray.a \
-  -DCMAKE_C_FLAGS="$WASM_FLAGS" -DCMAKE_CXX_FLAGS="$WASM_FLAGS"
-cmake --build build-vela --target vsrViewer
+VELA_WASM_ROOT=~/vela-wasm \
+ANARI_SDK_SRC=~/ANARI-SDK VISIONARAY_SRC=~/src/visionaray \
+ANARI_VISIONARAY_SRC=~/src/anari-visionaray FAKEOWL_SRC=~/src/fakeOwl \
+HDF5_SRC=~/src/hdf5 \
+  src/apps/interactive/viewer/web/build.sh            # all steps
+src/apps/interactive/viewer/web/build.sh devices vela # only these
 ```
+
+All builds and prefixes go under `VELA_WASM_ROOT`; the sources are only
+read. Each step logs to `$VELA_WASM_ROOT/<build dir>.log`, and a failing step
+prints its log's tail. The header of `build.sh` lists every variable and its
+default.
+
+After changing a dependency, rerun its step and those after it that use it:
+
+| Changed | Rerun |
+|---|---|
+| anari-visionaray | `devices vela` |
+| fakeOwl (backend or device runtime) | `fakeowl devices vela` |
+| `fake_owl_wgsl` | `wgsl fakeowl devices vela` |
+| visionaray | `visionaray fakeowl devices vela` |
+| Vela | `vela` |
+
+The devices' CMake projects get `web/side-module.cmake` as
+`CMAKE_PROJECT_INCLUDE`: it makes their `SHARED` libraries side modules
+(`-sSIDE_MODULE=2`, exporting only the ANARI entry points, so that the two
+devices, built from the same sources, keep their symbols apart).
 
 ## Run
 
-Threads need `SharedArrayBuffer`, which browsers only enable on pages served
-with `Cross-Origin-Opener-Policy: same-origin` and
-`Cross-Origin-Embedder-Policy: require-corp`. A plain `python3 -m http.server`
-does not send them; any server that does will work, for example a small
-`SimpleHTTPRequestHandler` subclass that adds both headers in `end_headers()`.
-Serve `build-vela/` and open `vsrViewer.html`.
+Threads need `SharedArrayBuffer`, which browsers only enable for pages
+served with `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp`. `web/serve.py` sends both (on
+127.0.0.1 only):
 
-Drop `.glb`, `.gltf` (together with its `.bin` and textures), `.obj`, `.ply`,
-`.pbrt` or `.hdr`/`.exr` files onto the page to import them.
+```bash
+python3 src/apps/interactive/viewer/web/serve.py $VELA_WASM_ROOT/build-vela-side 8000
+# open http://127.0.0.1:8000/vsrViewer.html
+```
+
+URL parameters (read by `web/shell.html`):
+
+| Parameter | Effect |
+|---|---|
+| `devices=visionaray_owl,visionaray` | ANARI libraries offered, the first one used (default: both, visionaray first) |
+| `load=<path>` | import this file (on the same server) at startup instead of the default scene |
+| `fakeOwlDebug` | fakeOwl's WebGPU backend logs launches and timings |
+| `fakeOwlMirror=full\|check` | upload the whole heap per launch, or verify the incremental mirroring |
+| `fakeOwlTileMs=`, `fakeOwlTilePixels=` | size the launches' tiles (by time, or by pixels) |
+
+Files dropped onto the page are imported by extension (`.glb`, `.gltf` with
+its `.bin` and textures, `.obj`, `.ply`, `.pbrt`, `.hdr`/`.exr`, and volumes).
+
+### Headless check
+
+`web/smoke.mjs` loads a page in headless Chrome, prints its console and saves
+screenshots (every 10 s and at the end); it exits non-zero on page
+exceptions. `GPU=1` uses the real GPU and WebGPU (needed for
+visionaray_owl), otherwise SwiftShader:
+
+```bash
+node src/apps/interactive/viewer/web/smoke.mjs \
+  'http://127.0.0.1:8000/vsrViewer.html?devices=visionaray' 40 /tmp/cpu
+GPU=1 node src/apps/interactive/viewer/web/smoke.mjs \
+  'http://127.0.0.1:8000/vsrViewer.html?devices=visionaray_owl' 90 /tmp/gpu
+```
+
+The first load of a new build with visionaray_owl compiles its shader
+pipelines from scratch, which takes about 30 s (the console logs
+`compiled fakeOwlLaunch ... in <ms>`); later loads hit the GPU driver's
+shader cache.
 
 ## Limits
 
-- wasm32 caps memory at 4 GB: very large scenes may not fit.
-- CPU path tracing only; expect several times the native frame time.
+- wasm32 caps memory at 4 GB, and builds with visionaray_owl at 3.5 GB
+  (fakeOwl's device data starts at 0xE0000000).
+- visionaray_owl renders no unstructured volumes (element marching needs a
+  visionaray BVH that its device code can't traverse yet), and NanoVDB is off.
+- The GPU may drop the WebGPU device on very long launches (e.g. many
+  bounces at high resolution).
 - `run()` never returns in the browser, so the UI state is not saved at exit.
