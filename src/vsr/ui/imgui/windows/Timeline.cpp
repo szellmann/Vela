@@ -61,6 +61,13 @@ Timeline::Timeline(Application *app, const char *name) : Window(app, name) {}
 
 void Timeline::buildUI()
 {
+  // A blocking task (an import, say) may be adding layers and animations on
+  // another thread: reading them now would race it
+  if (m_app->blockingTaskRunning()) {
+    ImGui::TextDisabled("{SCENE BUSY}");
+    return;
+  }
+
   auto *ctx = appContext();
   auto &scene = ctx->vsr.scene;
   auto &animMgr = ctx->vsr.animationMgr;

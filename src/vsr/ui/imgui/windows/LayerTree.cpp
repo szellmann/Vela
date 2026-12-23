@@ -61,6 +61,13 @@ void LayerTree::buildUI()
     return;
   }
 
+  // A blocking task (an import, say) may be changing the layers on another
+  // thread: traversing them now would race it
+  if (m_app->blockingTaskRunning()) {
+    ImGui::TextDisabled("{SCENE BUSY}");
+    return;
+  }
+
   checkForExternalSelectionChange();
   buildUI_layerHeader();
   buildUI_filter();
