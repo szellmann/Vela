@@ -42,7 +42,7 @@ if(EMSCRIPTEN)
     # (=2: static libraries linked as usual, and exported what the side
     # modules import; =1 links them whole, which duplicates ANARI symbols)
     target_link_options(vsr_app INTERFACE -sMAIN_MODULE=2)
-    if("visionaray_owl" IN_LIST names)
+    if("visionaray_owl" IN_LIST names OR "barney_optix" IN_LIST names)
       # fakeOwl's WebGPU backend: its JavaScript side, which waits for the
       # GPU (JSPI), goes into the executable; host memory is mirrored to
       # the GPU below 0xE0000000 (fakeOwl's device data starts there)

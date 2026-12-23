@@ -38,6 +38,7 @@ VISIONARAY_SRC="${VISIONARAY_SRC:-$ROOT/src/visionaray}"
 ANARI_VISIONARAY_SRC="${ANARI_VISIONARAY_SRC:-$ROOT/src/anari-visionaray}"
 FAKEOWL_SRC="${FAKEOWL_SRC:-$HOME/fakeOwl}"
 HDF5_SRC="${HDF5_SRC:-}"
+BARNEY_SRC="${BARNEY_SRC:-$HOME/barney}"
 JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 8)}"
 
 PREFIX="$ROOT/prefix"
@@ -149,9 +150,33 @@ step_devices() {
   ls -l "$ROOT"/build-side-anari-visionaray/libanari_library_*.so
 }
 
+# barney (its OWL backend, on fakeOwl); needs an ANARI-SDK as new as barney's
+step_barney() {
+  local flags="$SIDE_FLAGS -msse4.1"
+  echo "== barney ($ROOT/build-side-barney)"
+  : > "$ROOT/build-side-barney.log"
+  run "$ROOT/build-side-barney.log" emcmake cmake -S "$BARNEY_SRC" -B "$ROOT/build-side-barney" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release "${side_common[@]}" -DCMAKE_C_FLAGS="$flags" -DCMAKE_CXX_FLAGS="$flags" \
+    -DCMAKE_PROJECT_INCLUDE="$here/side-module.cmake" -DFAKE_OWL_CUDA=ON \
+    -DBARNEY_BACKEND_OPTIX=ON -DBARNEY_BACKEND_CPU=OFF \
+    -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$SIDE_PREFIX/lib/cmake/owl/nvidia_owl_compat.cmake"
+  run "$ROOT/build-side-barney.log" cmake --build "$ROOT/build-side-barney" --parallel "$JOBS" --target anari_library_barney_optix
+  # (barney's languages reset what side-module.cmake sets, so its libraries
+  # are static: linked into a side module here)
+  local b="$ROOT/build-side-barney"
+  local entry="$b/libanari_library_barney_optix.a" libs
+  libs="$(ls "$b"/*.a | grep -v "^$entry\$")"
+  run "$ROOT/build-side-barney.log" em++ $flags -O3 --profiling-funcs -sSIDE_MODULE=2 \
+    -Wl,--export-if-defined=anari_library_barney_optix_new_library \
+    -Wl,--whole-archive "$entry" -Wl,--no-whole-archive -Wl,--start-group $libs \
+    "$SIDE_PREFIX/lib/libowl.a" "$SIDE_PREFIX/lib/libhelium.a" "$SIDE_PREFIX/lib/libanari_static.a" \
+    -Wl,--end-group -o "$b/libanari_library_barney_optix.so"
+  ls -l "$b"/libanari_library_*.so
+}
+
 step_vela() {
   local d="$ROOT/build-side-anari-visionaray"
-  local modules="$d/libanari_library_visionaray.so;$d/libanari_library_visionaray_owl.so"
+  local modules="${VSR_SIDE_MODULES:-$d/libanari_library_visionaray.so;$d/libanari_library_visionaray_owl.so}"
   local hdf5=(-DVSR_USE_HDF5=OFF)
   if [ -f "$PREFIX/cmake/hdf5-config.cmake" ]; then
     hdf5=(-DVSR_USE_HDF5=ON -DHDF5_DIR="$PREFIX/cmake" -DHDF5_USE_STATIC_LIBRARIES=ON)
@@ -177,6 +202,7 @@ for s in "${steps[@]}"; do
     wgsl) step_wgsl ;;
     fakeowl) step_fakeowl ;;
     devices) step_devices ;;
+    barney) step_barney ;;
     vela) step_vela ;;
     *) die "unknown step '$s' (steps: ${all[*]})" ;;
   esac

@@ -101,6 +101,9 @@ VSR_WASM_DECLARE_ANARI_LIBRARY(visionaray)
 #if VSR_WASM_ANARI_LIBRARY_visionaray_owl
 VSR_WASM_DECLARE_ANARI_LIBRARY(visionaray_owl)
 #endif
+#if VSR_WASM_ANARI_LIBRARY_barney_optix
+VSR_WASM_DECLARE_ANARI_LIBRARY(barney_optix)
+#endif
 
 static anari::Library newLinkedLibrary(const std::string &name,
     ANARIStatusCallback statusCB,
@@ -114,6 +117,11 @@ static anari::Library newLinkedLibrary(const std::string &name,
 #if VSR_WASM_ANARI_LIBRARY_visionaray_owl
   if (name == "visionaray_owl")
     return anari_library_visionaray_owl_new_library(
+        nullptr, statusCB, statusCBUserPtr);
+#endif
+#if VSR_WASM_ANARI_LIBRARY_barney_optix
+  if (name == "barney_optix")
+    return anari_library_barney_optix_new_library(
         nullptr, statusCB, statusCBUserPtr);
 #endif
   vsr::core::logError(
