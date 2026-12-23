@@ -211,6 +211,9 @@ static std::optional<vsr::io::ImporterType> importerTypeForDroppedFile(
   if (ext == ".raw" || ext == ".nvdb" || ext == ".vdb" || ext == ".mhd"
       || ext == ".flash" || ext == ".hdf5")
     return T::VOLUME;
+  // FLASH's own names (<run>_hdf5_plt_cnt_0100, _hdf5_chk_) have no extension
+  if (vsr::io::isFlashFileName(path))
+    return T::VOLUME;
   return std::nullopt;
 }
 

@@ -22,7 +22,7 @@
   <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
   <div id="status">
     <span id="status-text">Loading VSR Viewer…</span>
-    <small>Drop .glb, .gltf (+ .bin), .obj, .ply or .hdr files onto the page to import them.</small>
+    <small>Drop .glb, .gltf (+ .bin), .obj, .ply, .hdr or volume (.nvdb, FLASH) files onto the page to import them.</small>
   </div>
   <script>
     var statusEl = document.getElementById('status');
@@ -50,8 +50,8 @@
         if (params.get('fakeOwlTileMs')) Module.ENV.FAKE_OWL_TILE_MS = params.get('fakeOwlTileMs');
         if (params.get('fakeOwlTilePixels')) Module.ENV.FAKE_OWL_TILE_PIXELS = params.get('fakeOwlTilePixels');
         if (params.get('fakeOwlMirror')) Module.ENV.FAKE_OWL_MIRROR = params.get('fakeOwlMirror');
-        // ?load=<url of a .glb/.gltf on this server>: import it at startup,
-        // instead of the default scene
+        // ?load=<url of a .glb/.gltf or volume (FLASH, ...) on this server>:
+        // import it at startup, instead of the default scene (?blank: nothing)
         var load = params.get('load');
         if (load) {
           var name = '/load/' + load.split('/').pop();
@@ -68,8 +68,11 @@
       }],
       // (main()'s arguments are read before preRun)
       arguments: (function () {
-        var load = new URLSearchParams(location.search).get('load');
-        return load ? ['-gltf', '/load/' + load.split('/').pop()] : [];
+        var params = new URLSearchParams(location.search);
+        var load = params.get('load');
+        if (!load) return params.has('blank') ? ['-blank'] : [];
+        var volume = /\.(raw|nvdb|vdb|mhd|flash|hdf5)$|_hdf5_(plt_cnt|chk)_/i.test(load);
+        return [volume ? '-volume' : '-gltf', '/load/' + load.split('/').pop()];
       })(),
       onRuntimeInitialized: function () {
         statusEl.style.display = 'none';

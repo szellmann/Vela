@@ -104,6 +104,14 @@ SpatialFieldRef import_spatial_field(Scene &scene, const char *filename, std::op
 
 SpatialFieldRef import_RAW(Scene &scene, const char *filename);
 SpatialFieldRef import_FLASH(Scene &scene, const char *filename);
+// FLASH's own output names, without extension: <run>_hdf5_plt_cnt_<n>, _hdf5_chk_<n>
+inline bool isFlashFileName(const std::string &file)
+{
+  const auto name = file.substr(file.find_last_of('/') + 1);
+  return name.find('.') == std::string::npos
+      && (name.find("_hdf5_plt_cnt_") != std::string::npos
+          || name.find("_hdf5_chk_") != std::string::npos);
+}
 SpatialFieldRef import_NVDB(Scene &scene, const char *filename);
 SpatialFieldRef import_MHD(Scene &scene, const char *filename);
 SpatialFieldRef import_VTI(Scene &scene,

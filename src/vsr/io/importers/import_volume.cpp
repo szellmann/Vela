@@ -82,7 +82,7 @@ SpatialFieldRef import_spatial_field(
   auto ext = extensionOf(file.c_str());
   if (ext == ".raw")
     return import_RAW(scene, file.c_str());
-  else if (ext == ".flash" || ext == ".hdf5")
+  else if (ext == ".flash" || ext == ".hdf5" || isFlashFileName(file))
     return import_FLASH(scene, file.c_str());
   // '.vdb' is NanoVDB here, not OpenVDB: vsrVolumeToNanoVDB writes NanoVDB
   // grids under that extension, so both names reach the same reader.
