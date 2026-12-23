@@ -49,6 +49,7 @@
         if (params.has('fakeOwlDebug')) Module.ENV.FAKE_OWL_DEBUG = '1';
         if (params.get('fakeOwlTileMs')) Module.ENV.FAKE_OWL_TILE_MS = params.get('fakeOwlTileMs');
         if (params.get('fakeOwlTilePixels')) Module.ENV.FAKE_OWL_TILE_PIXELS = params.get('fakeOwlTilePixels');
+        if (params.get('fakeOwlMirror')) Module.ENV.FAKE_OWL_MIRROR = params.get('fakeOwlMirror');
         // ?load=<url of a .glb/.gltf on this server>: import it at startup,
         // instead of the default scene
         var load = params.get('load');
