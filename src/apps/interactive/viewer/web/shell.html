@@ -38,6 +38,38 @@
       setStatus: function (text) {
         if (text) statusText.textContent = text;
       },
+      // ?devices=visionaray_owl,visionaray: the ANARI libraries offered, the
+      // first one used (VSR_ANARI_LIBRARIES)
+      preRun: [function () {
+        var params = new URLSearchParams(location.search);
+        var devices = params.get('devices');
+        if (devices) Module.ENV.VSR_ANARI_LIBRARIES = devices;
+        // fakeOwl's options (WebGPU backend of visionaray_owl), for its
+        // code in workers, which do not see the page's URL
+        if (params.has('fakeOwlDebug')) Module.ENV.FAKE_OWL_DEBUG = '1';
+        if (params.get('fakeOwlTileMs')) Module.ENV.FAKE_OWL_TILE_MS = params.get('fakeOwlTileMs');
+        if (params.get('fakeOwlTilePixels')) Module.ENV.FAKE_OWL_TILE_PIXELS = params.get('fakeOwlTilePixels');
+        // ?load=<url of a .glb/.gltf on this server>: import it at startup,
+        // instead of the default scene
+        var load = params.get('load');
+        if (load) {
+          var name = '/load/' + load.split('/').pop();
+          Module.addRunDependency('load');
+          fetch(load).then(function (r) {
+            if (!r.ok) throw new Error(load + ': ' + r.status);
+            return r.arrayBuffer();
+          }).then(function (b) {
+            Module.FS.mkdirTree('/load');
+            Module.FS.writeFile(name, new Uint8Array(b));
+            Module.removeRunDependency('load');
+          });
+        }
+      }],
+      // (main()'s arguments are read before preRun)
+      arguments: (function () {
+        var load = new URLSearchParams(location.search).get('load');
+        return load ? ['-gltf', '/load/' + load.split('/').pop()] : [];
+      })(),
       onRuntimeInitialized: function () {
         statusEl.style.display = 'none';
         Module.canvas.focus();
