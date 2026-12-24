@@ -50,9 +50,11 @@
         if (params.get('fakeOwlTileMs')) Module.ENV.FAKE_OWL_TILE_MS = params.get('fakeOwlTileMs');
         if (params.get('fakeOwlTilePixels')) Module.ENV.FAKE_OWL_TILE_PIXELS = params.get('fakeOwlTilePixels');
         if (params.get('fakeOwlMirror')) Module.ENV.FAKE_OWL_MIRROR = params.get('fakeOwlMirror');
-        // ?load=<url of a .glb/.gltf or volume (FLASH, ...) on this server>:
-        // import it at startup, instead of the default scene (?blank: nothing)
-        var load = params.get('load');
+        if (params.get('fakeOwlGpuThread')) Module.ENV.FAKE_OWL_GPU_THREAD = params.get('fakeOwlGpuThread');
+        // ?load=<url of a .glb/.gltf, volume (FLASH, ...) or .vsr archive on this server>:
+        // import it at startup, instead of the default scene (?blank: nothing).
+        // ?state=<url of an application state file>: open it instead
+        var load = params.get('load') || params.get('state');
         if (load) {
           var name = '/load/' + load.split('/').pop();
           Module.addRunDependency('load');
@@ -69,10 +71,13 @@
       // (main()'s arguments are read before preRun)
       arguments: (function () {
         var params = new URLSearchParams(location.search);
+        var state = params.get('state');
+        if (state) return ['/load/' + state.split('/').pop()];
         var load = params.get('load');
         if (!load) return params.has('blank') ? ['-blank'] : [];
         var volume = /\.(raw|nvdb|vdb|mhd|flash|hdf5)$|_hdf5_(plt_cnt|chk)_/i.test(load);
-        return [volume ? '-volume' : '-gltf', '/load/' + load.split('/').pop()];
+        var archive = /\.vsr$/i.test(load);
+        return [archive ? '-vsr' : volume ? '-volume' : '-gltf', '/load/' + load.split('/').pop()];
       })(),
       onRuntimeInitialized: function () {
         statusEl.style.display = 'none';
