@@ -14,8 +14,31 @@
 #endif
 // std
 #include <optional>
+#ifdef __EMSCRIPTEN__
+#include <SDL3/SDL_init.h>
+#include <functional>
+#endif
 
 namespace vsr::rendering {
+
+// In the browser, WebGL works only on the main thread, but the pipeline is
+// set up (and torn down) by tasks on worker threads too, e.g. while a device
+// loads: the texture is created and destroyed on the main thread there.
+static void onRenderThread(const std::function<void()> &f)
+{
+#ifdef __EMSCRIPTEN__
+  if (!SDL_IsMainThread()) {
+    SDL_RunOnMainThread(
+        [](void *userdata) {
+          (*static_cast<const std::function<void()> *>(userdata))();
+        },
+        const_cast<std::function<void()> *>(&f),
+        true);
+    return;
+  }
+#endif
+  f();
+}
 
 struct CopyToSDLTexturePass::CopyToSDLTexturePassImpl
 {
@@ -39,7 +62,7 @@ CopyToSDLTexturePass::~CopyToSDLTexturePass()
   if (m_impl->graphicsResource)
     cudaGraphicsUnregisterResource(m_impl->graphicsResource);
 #endif
-  SDL_DestroyTexture(m_impl->texture);
+  onRenderThread([&]() { SDL_DestroyTexture(m_impl->texture); });
 }
 
 const char *CopyToSDLTexturePass::name() const
@@ -131,14 +154,16 @@ void CopyToSDLTexturePass::updateSize()
   }
 #endif
 
-  if (m_impl->texture)
-    SDL_DestroyTexture(m_impl->texture);
   auto newSize = dimensions();
-  m_impl->texture = SDL_CreateTexture(m_impl->renderer,
-      SDL_PIXELFORMAT_RGBA32,
-      SDL_TEXTUREACCESS_STREAMING,
-      newSize.x,
-      newSize.y);
+  onRenderThread([&]() {
+    if (m_impl->texture)
+      SDL_DestroyTexture(m_impl->texture);
+    m_impl->texture = SDL_CreateTexture(m_impl->renderer,
+        SDL_PIXELFORMAT_RGBA32,
+        SDL_TEXTUREACCESS_STREAMING,
+        newSize.x,
+        newSize.y);
+  });
 
 #ifdef ENABLE_CUDA
   if (m_impl->glInteropAvailable && *m_impl->glInteropAvailable) {
