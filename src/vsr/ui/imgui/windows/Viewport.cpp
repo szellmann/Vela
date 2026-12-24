@@ -148,16 +148,28 @@ void Viewport::setLibrary(
     auto selectedLibName = libName;
     auto d = adm.loadDevice(selectedLibName);
 
+#ifdef __EMSCRIPTEN__
+    // In the browser, a device that failed to load (e.g. one a state file
+    // saved natively asks for, which this build does not have) leaves the
+    // viewport inactive: memory is too short for a second device's copy of
+    // a big scene
+    constexpr bool fallBack = false;
+#else
+    constexpr bool fallBack = true;
+#endif
+
     if (!d && adm.isLoadableDevice(selectedLibName)) {
-      vsr::core::logWarning(
-          "[viewport] failed to load ANARI device '%s'; falling back to a "
-          "default device",
+      vsr::core::logWarning(fallBack
+              ? "[viewport] failed to load ANARI device '%s'; falling back to "
+                "a default device"
+              : "[viewport] failed to load ANARI device '%s'; leaving the "
+                "viewport without a device",
           selectedLibName.c_str());
     }
 
     // "{none}" is an explicit request for an inactive viewport, not a load
     // failure, so it must not fall back to a default device
-    if (!d && selectedLibName != "{none}") {
+    if (fallBack && !d && selectedLibName != "{none}") {
       const auto fallbackLibName = defaultLibraryName(adm);
       if (!fallbackLibName.empty() && fallbackLibName != selectedLibName) {
         selectedLibName = fallbackLibName;
